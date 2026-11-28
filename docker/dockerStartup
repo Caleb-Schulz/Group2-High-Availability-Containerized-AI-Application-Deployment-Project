@@ -30,6 +30,7 @@ sudo systemctl start docker
 
 # Initalize a docker swarm (May need to check if one already exists)
 sudo docker swarm init
-
+echo "Printing Working Directory\n"
+pwd
 sudo docker stack deploy -c ./docker-swarm.db.yml db-stack
 
