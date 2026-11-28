@@ -1,0 +1,10 @@
+# !/bin/bash
+
+# Create container to run the ingestion script
+
+docker create -it --name temp-loader   -v "$(pwd):/a
+pp"   -w /app   python:3.11-slim   bash -c "pip install -q qdrant-client==1.12.1 requests && python ingest.py"
+
+docker network connect db-stack_rag_internal temp-loader
+
+docker start -ai temp-loader
