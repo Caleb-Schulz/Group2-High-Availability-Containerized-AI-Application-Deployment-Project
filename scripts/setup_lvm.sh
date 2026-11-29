@@ -54,14 +54,17 @@ fi
 
 echo "=== [3/6] Configuring Volume Group ==="
 
-if ! pvs "$TARGET_DEVICE" >/dev/null 2>&1; then
-    pvcreate "$TARGET_DEVICE"
-fi
-
 if ! vgs "$VG_NAME" >/dev/null 2>&1; then
     vgcreate "$VG_NAME" "$TARGET_DEVICE"
 else
     echo "Volume group $VG_NAME already exists."
+
+    EXISTING_VG=$(pvs --noheadings -o vg_name "$TARGET_DEVICE" | xargs)
+
+    if [ "$EXISTING_VG" != "$VG_NAME" ]; then
+        echo "ERROR: $TARGET_DEVICE does not belong to $VG_NAME."
+        exit 1
+    fi
 fi
 
 # create logical volumes
