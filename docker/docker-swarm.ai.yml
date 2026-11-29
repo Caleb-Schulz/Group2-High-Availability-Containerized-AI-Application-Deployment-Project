@@ -1,0 +1,45 @@
+services:
+  ollama:
+    image: ollama/ollama:0.40.18
+    environment:
+      - OLLAMA_HOST=0.0.0.0:11434
+      - OLLAMA_MODELS=/models
+      - OLLAMA_KEEP_ALIVE=-1
+      - OLLAMA_MAX_LOADED_MODELS=2
+      - OLLAMA_NUM_PARALLEL=1
+    volumes:
+      - type: bind
+        source: /models
+        target: /models
+    networks:
+      - inference
+    healthcheck:
+      test: ["CMD-SHELL", "ollama ps | grep -q qwen-rag || ollama run --think=false qwen-rag 'Reply with only the word OK' | grep -qi ok"]
+      interval: 30s
+      timeout: 120s
+      retries: 3
+      start_period: 180s
+    deploy:
+      mode: replicated
+      replicas: 2
+      placement:
+        constraints:
+          - node.labels.role == ai
+      resources:
+        limits:
+          cpus: "1.75"
+          memory: 5G
+        reservations:
+          memory: 4G
+      restart_policy:
+        condition: any
+        delay: 10s
+      update_config:
+        parallelism: 1
+        order: stop-first
+
+networks:
+  inference:
+    driver: overlay
+    internal: true
+    attachable: true
