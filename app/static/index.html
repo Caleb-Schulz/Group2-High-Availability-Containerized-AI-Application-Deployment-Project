@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Assistant | Group 2</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #fff; color: #111; margin: 0; }
+    main { max-width: 720px; margin: 40px auto; padding: 0 20px; }
+    form { display: flex; gap: 8px; margin: 24px 0 12px; }
+    input { flex: 1; padding: 12px; font-size: 16px; border: 1px solid #ccc; border-radius: 6px; }
+    button { padding: 12px 20px; font-size: 16px; border: 0; border-radius: 6px; background: #111; color: #fff; cursor: pointer; }
+    button:disabled { background: #999; cursor: wait; }
+    .card { border: 1px solid #ddd; border-radius: 6px; padding: 16px 20px; margin-top: 20px; }
+    .error { border-color: #d33; color: #a11; }
+    .sources span { display: inline-block; border: 1px solid #ccc; border-radius: 4px; padding: 2px 8px; margin: 4px 6px 0 0; font-size: 14px; }
+    .stats { color: #888; font-size: 13px; margin-top: 10px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>AI Assistant</h1>
+
+  <form id="ask-form">
+    <input id="question" autocomplete="off" required>
+    <button id="ask-btn" type="submit">Ask</button>
+  </form>
+
+  <div id="result"></div>
+</main>
+
+<script>
+  const form = document.getElementById("ask-form");
+  const input = document.getElementById("question");
+  const btn = document.getElementById("ask-btn");
+  const result = document.getElementById("result");
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const question = input.value.trim();
+    if (!question) return;
+
+    btn.disabled = true;
+    const started = Date.now();
+    result.innerHTML = '<div class="card" id="thinking">Thinking… 0s</div>';
+    const timer = setInterval(() => {
+      document.getElementById("thinking").textContent =
+        `Thinking… ${Math.round((Date.now() - started) / 1000)}s`;
+    }, 1000);
+
+    try {
+      const res = await fetch("/api/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Something went wrong.");
+      showAnswer(data);
+    } catch (err) {
+      result.innerHTML = "";
+      const card = document.createElement("div");
+      card.className = "card error";
+      card.textContent = err.message.includes("fetch")
+        ? "Can't reach the server right now. Please try again shortly." : err.message;
+      result.appendChild(card);
+    } finally {
+      clearInterval(timer);
+      btn.disabled = false;
+    }
+  });
+
+  function showAnswer(data) {
+    result.innerHTML = "";
+    const card = document.createElement("div");
+    card.className = "card";
+
+    const answer = document.createElement("p");
+    answer.textContent = data.answer;
+    card.appendChild(answer);
+
+    const sources = document.createElement("div");
+    sources.className = "sources";
+    sources.textContent = "Sources:";
+    data.sources.forEach(s => {
+      const tag = document.createElement("span");
+      tag.textContent = s.replace(/^\d+_|\.txt$/g, "").replaceAll("_", " ");
+      tag.title = s;
+      sources.appendChild(tag);
+    });
+    card.appendChild(sources);
+
+    const stats = document.createElement("div");
+    stats.className = "stats";
+    stats.textContent = `${data.stats.total_seconds}s total · ${data.stats.tokens_per_second} tokens/s`;
+    card.appendChild(stats);
+
+    result.appendChild(card);
+  }
+</script>
+</body>
+</html>

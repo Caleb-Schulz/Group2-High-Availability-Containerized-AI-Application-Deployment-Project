@@ -1,8 +1,10 @@
 import os
 import time
+from pathlib import Path
 
 import httpx
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from qdrant_client import QdrantClient
 
@@ -13,10 +15,17 @@ EMBED_MODEL = os.getenv("EMBED_MODEL", "nomic-embed-text")
 LLM_MODEL = os.getenv("LLM_MODEL", "qwen-rag")
 TOP_K = int(os.getenv("TOP_K", "4"))
 
-UNAVAILABLE = "The AI assistant is temporarily unavailable. Please try again shortly."
+UNAVAILABLE = "Assistant Unavailable"
 
 app = FastAPI(title="Group 2 Fairy Tale Assistant")
 qdrant = QdrantClient(url=QDRANT_URL)
+
+STATIC_DIR = Path(__file__).parent / "static"
+
+
+@app.get("/")
+def index():
+    return FileResponse(STATIC_DIR / "index.html")
 
 
 class Question(BaseModel):
