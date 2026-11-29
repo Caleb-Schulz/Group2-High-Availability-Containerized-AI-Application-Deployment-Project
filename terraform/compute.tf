@@ -25,6 +25,28 @@ locals {
   }
 }
 
+# persistant data disk for DB-01
+
+resource "google_compute_disk" "db_data" {
+  name    = "rag-data"
+  type    = "pd-balanced"
+  zone    = var.zone
+  project = var.project_id
+  size    = 50
+
+  labels = {
+    project     = "group2-ai-app"
+    environment = var.environment
+    role        = "database-storage"
+  }
+
+  depends_on = [
+    google_project_service.apis
+  ]
+}
+
+# 3 compute instances
+
 resource "google_compute_instance" "nodes" {
   for_each = local.nodes
 
@@ -78,11 +100,36 @@ resource "google_compute_instance" "nodes" {
   ]
 }
 
+# ATTACH PERSISTENT DISK TO DB-01
+
+
+resource "google_compute_attached_disk" "db_data_attachment" {
+  disk        = google_compute_disk.db_data.id
+  instance    = google_compute_instance.nodes["db-01"].id
+  zone        = var.zone
+  project     = var.project_id
+  device_name = "rag-data"
+  mode        = "READ_WRITE"
+}
+
+# outputs
+
 output "vm_private_ips" {
   description = "Private IP addresses of all Group 2 VMs"
 
   value = {
     for name, instance in google_compute_instance.nodes :
     name => instance.network_interface[0].network_ip
+  }
+}
+
+output "db_persistent_disk" {
+  description = "Persistent disk attached to db-01"
+
+  value = {
+    name        = google_compute_disk.db_data.name
+    size_gb     = google_compute_disk.db_data.size
+    device_name = google_compute_attached_disk.db_data_attachment.device_name
+    vm          = google_compute_instance.nodes["db-01"].name
   }
 }
