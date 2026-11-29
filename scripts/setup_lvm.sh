@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-TARGET_DEVICE="${TARGET_DEVICE:-/dev/sdb}"
+#config
+
+TARGET_DEVICE="${TARGET_DEVICE:-/dev/disk/by-id/google-rag-data}"
+
 VG_NAME="vg_rag"
+
 LV_DB_NAME="lv_db"
 LV_MODELS_NAME="lv_models"
 SNAP_NAME="lv_db_snapshot"
@@ -10,64 +14,115 @@ SNAP_NAME="lv_db_snapshot"
 MOUNT_DB="/data/db"
 MOUNT_MODELS="/models"
 
-echo "=== [1/5] Waiting for Block Device ==="
-TIMEOUT=30
+echo "=========================================="
+echo " LVM STORAGE CONFIGURATION"
+echo "=========================================="
+
+
+# 1: Wait for persistent disk
+
+
+echo "=== [1/6] Waiting for Block Device ==="
+
+TIMEOUT=60
+
 while [ ! -b "$TARGET_DEVICE" ]; do
     if [ "$TIMEOUT" -le 0 ]; then
-        echo "Error: Device $TARGET_DEVICE did not appear within 30 seconds." >&2
+        echo "ERROR: Device $TARGET_DEVICE not found." >&2
         exit 1
     fi
-    echo "Waiting for $TARGET_DEVICE to attach... ($TIMEOUT seconds left)"
+
+    echo "Waiting for $TARGET_DEVICE..."
     sleep 2
     TIMEOUT=$((TIMEOUT - 2))
 done
 
-echo "=== [2/5] Checking LVM Volume Group ==="
-if ! sudo vgs "$VG_NAME" > /dev/null 2>&1; then
-    echo "Creating PV on $TARGET_DEVICE and VG $VG_NAME..."
-    sudo pvcreate "$TARGET_DEVICE"
-    sudo vgcreate "$VG_NAME" "$TARGET_DEVICE"
+echo "Disk detected: $TARGET_DEVICE"
+
+# STEP 2: Install/verify VM
+
+echo "=== [2/6] Checking LVM Utilities ==="
+
+if ! command -v pvcreate >/dev/null 2>&1; then
+    apt-get update
+    apt-get install -y lvm2
+fi
+
+
+# STEP 3: Create physical volume & Volume group
+
+
+echo "=== [3/6] Configuring Volume Group ==="
+
+if ! pvs "$TARGET_DEVICE" >/dev/null 2>&1; then
+    pvcreate "$TARGET_DEVICE"
+fi
+
+if ! vgs "$VG_NAME" >/dev/null 2>&1; then
+    vgcreate "$VG_NAME" "$TARGET_DEVICE"
 else
-    echo "Volume group $VG_NAME already exists. Skipping VG creation."
+    echo "Volume group $VG_NAME already exists."
 fi
 
-echo "=== [3/5] Checking Logical Volumes ==="
-if ! sudo lvs "$VG_NAME/$LV_DB_NAME" > /dev/null 2>&1; then
-    echo "Creating $LV_DB_NAME (15G)..."
-    sudo lvcreate -L 15G -n "$LV_DB_NAME" "$VG_NAME"
-    sudo mkfs.ext4 "/dev/$VG_NAME/$LV_DB_NAME"
+# create logical volumes
+
+echo "=== [4/6] Creating Logical Volumes ==="
+
+if ! lvs "$VG_NAME/$LV_DB_NAME" >/dev/null 2>&1; then
+    lvcreate -L 15G -n "$LV_DB_NAME" "$VG_NAME"
+    mkfs.ext4 "/dev/$VG_NAME/$LV_DB_NAME"
+fi
+
+if ! lvs "$VG_NAME/$LV_MODELS_NAME" >/dev/null 2>&1; then
+    lvcreate -L 25G -n "$LV_MODELS_NAME" "$VG_NAME"
+    mkfs.ext4 "/dev/$VG_NAME/$LV_MODELS_NAME"
+fi
+
+# configure persistent mounts
+
+echo "=== [5/6] Configuring Persistent Mounts ==="
+
+mkdir -p "$MOUNT_DB" "$MOUNT_MODELS"
+
+DB_UUID=$(blkid -s UUID -o value "/dev/$VG_NAME/$LV_DB_NAME")
+MODELS_UUID=$(blkid -s UUID -o value "/dev/$VG_NAME/$LV_MODELS_NAME")
+
+grep -q "$DB_UUID" /etc/fstab || \
+    echo "UUID=$DB_UUID $MOUNT_DB ext4 defaults,nofail 0 2" >> /etc/fstab
+
+grep -q "$MODELS_UUID" /etc/fstab || \
+    echo "UUID=$MODELS_UUID $MOUNT_MODELS ext4 defaults,nofail 0 2" >> /etc/fstab
+
+mount -a
+
+# create snapshot
+
+echo "=== [6/6] Creating LVM Snapshot ==="
+
+if ! lvs "$VG_NAME/$SNAP_NAME" >/dev/null 2>&1; then
+    lvcreate \
+        --size 2G \
+        --snapshot \
+        --name "$SNAP_NAME" \
+        "/dev/$VG_NAME/$LV_DB_NAME"
 else
-    echo "Logical volume $LV_DB_NAME already exists."
+    echo "Snapshot $SNAP_NAME already exists."
 fi
 
-if ! sudo lvs "$VG_NAME/$LV_MODELS_NAME" > /dev/null 2>&1; then
-    echo "Creating $LV_MODELS_NAME (25G)..."
-    sudo lvcreate -L 25G -n "$LV_MODELS_NAME" "$VG_NAME"
-    sudo mkfs.ext4 "/dev/$VG_NAME/$LV_MODELS_NAME"
-else
-    echo "Logical volume $LV_MODELS_NAME already exists."
-fi
+# FINAL VERIFICATION
 
-echo "=== [4/5] Configuring Persistent Mounts in /etc/fstab ==="
-sudo mkdir -p "$MOUNT_DB" "$MOUNT_MODELS"
 
-if ! grep -qs "$MOUNT_DB" /etc/fstab; then
-    echo "/dev/$VG_NAME/$LV_DB_NAME $MOUNT_DB ext4 defaults,nofail 0 2" | sudo tee -a /etc/fstab
-fi
+echo "=========================================="
+echo " LVM CONFIGURATION COMPLETE"
+echo "=========================================="
 
-if ! grep -qs "$MOUNT_MODELS" /etc/fstab; then
-    echo "/dev/$VG_NAME/$LV_MODELS_NAME $MOUNT_MODELS ext4 defaults,nofail 0 2" | sudo tee -a /etc/fstab
-fi
+echo "--- Logical Volumes ---"
+lvs
 
-sudo mount -a
+echo "--- Volume Groups ---"
+vgs
 
-echo "=== [5/5] Creating LVM Snapshot for Verification ==="
-if ! sudo lvs "$VG_NAME/$SNAP_NAME" > /dev/null 2>&1; then
-    echo "Creating snapshot $SNAP_NAME..."
-    sudo lvcreate --size 2G --snapshot --name "$SNAP_NAME" "/dev/$VG_NAME/$LV_DB_NAME"
-else
-    echo "Snapshot $SNAP_NAME exists."
-fi
+echo "--- Mounted Filesystems ---"
+df -h "$MOUNT_DB" "$MOUNT_MODELS"
 
-echo "=== LVM Status ==="
-sudo lvs
+echo "Storage configuration completed successfully."
