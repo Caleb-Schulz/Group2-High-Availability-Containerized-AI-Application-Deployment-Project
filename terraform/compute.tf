@@ -73,6 +73,7 @@ resource "google_compute_instance" "nodes" {
   metadata = {
    enable-oslogin = "TRUE"
    node-role      = each.key
+   startup-script = file("${path.module}/../scripts/startup.sh")
   }
 
 
