@@ -69,9 +69,12 @@ resource "google_compute_instance" "nodes" {
     subnetwork = each.value.subnet
   }
 
+  
   metadata = {
-    enable-oslogin = "TRUE"
+   enable-oslogin = "TRUE"
+   node-role      = each.key
   }
+
 
   scheduling {
     automatic_restart   = true
