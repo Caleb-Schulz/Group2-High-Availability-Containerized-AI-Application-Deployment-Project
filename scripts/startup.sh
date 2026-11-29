@@ -172,7 +172,7 @@ if [[ "$NODE_ROLE" == "db-01" ]]; then
     echo "Persistent storage successfully mounted."
 
     df -h /data/db /models
-    sudo lvs || lvs
+    lvs
 
 else
     echo "Skipping database LVM setup on $NODE_ROLE."
