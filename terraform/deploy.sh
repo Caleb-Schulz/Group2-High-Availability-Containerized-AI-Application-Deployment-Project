@@ -1,3 +1,5 @@
+
+#!/usr/bin/env bash
 set -Eeuo pipefail
 
 PROJECT_ID="${1:-group2-containerized-ai-app}"
@@ -7,11 +9,26 @@ echo " Starting Terraform Deployment"
 echo " Project: ${PROJECT_ID}"
 echo "======================================"
 
-# Ensure Terraform is installed
-if ! command -v terraform &> /dev/null; then
-    echo "ERROR: Terraform is not installed."
-    exit 1
+# Install Terraform if it is missing
+if ! command -v terraform >/dev/null 2>&1; then
+    echo "Terraform not found. Installing..."
+
+    sudo apt-get update -y
+    sudo apt-get install -y gnupg software-properties-common curl wget
+
+    wget -O- https://apt.releases.hashicorp.com/gpg \
+      | gpg --dearmor \
+      | sudo tee /usr/share/keyrings/hashicorp-archive-keyring.gpg >/dev/null
+
+    echo "deb [signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com $(. /etc/os-release && echo "$VERSION_CODENAME") main" \
+      | sudo tee /etc/apt/sources.list.d/hashicorp.list
+
+    sudo apt-get update -y
+    sudo apt-get install -y terraform
 fi
+
+echo "Terraform version:"
+terraform version
 
 # Initialize Terraform
 echo "[1/4] Initializing Terraform..."
