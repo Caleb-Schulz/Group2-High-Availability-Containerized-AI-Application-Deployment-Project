@@ -1,4 +1,4 @@
-# GROUP 2 - THREE VM ARCHITECTURE
+# 3 VM ARCHITECTURE
 
 locals {
   nodes = {
