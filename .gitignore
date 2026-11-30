@@ -224,3 +224,42 @@ __marimo__/
 *.tfstate.*
 *.tfvars
 .terraform/
+
+
+# Terraform crash logs
+crash.log
+crash.*.log
+
+# Terraform override files
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Google Cloud credentials
+*.json.key
+service-account*.json
+credentials.json
+application_default_credentials.json
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+
+# Local application configuration
+.env.*
+!.env.example
+
+# Logs
+logs/
+*.log
+
+# Local model files
+/models/
+/model-cache/
+*.gguf
+
+# Local database and vector storage
+/data/
+qdrant_storage/
