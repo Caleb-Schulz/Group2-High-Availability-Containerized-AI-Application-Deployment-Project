@@ -7,7 +7,7 @@ from qdrant_client import QdrantClient
 from qdrant_client.http.models import Distance, VectorParams, PointStruct
 
 QDRANT_HOST = os.getenv("QDRANT_HOST", "http://qdrant:6333")
-OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
+OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://ollama:11434")
 COLLECTION_NAME = os.getenv("COLLECTION_NAME", "knowledge_base")
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "nomic-embed-text") # Will need to be updated to match final model
 VECTOR_DIM = int(os.getenv("VECTOR_DIM", "768")) # Will need to be updated to match final model
@@ -48,8 +48,8 @@ def get_embedding(text: str, retries: int = 3) -> list:
     for attempt in range(retries):
         try:
             resp = requests.post(
-                f"{OLLAMA_HOST}/api/embeddings",
-                json={"model": EMBEDDING_MODEL, "prompt": text},
+                f"{OLLAMA_HOST}/api/embed",
+                json={"model": EMBEDDING_MODEL, "input": text},
                 timeout=45
             )
             resp.raise_for_status()

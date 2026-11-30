@@ -1,0 +1,19 @@
+#!/bin/bash
+
+# General startup script
+
+# Run docker startup script
+
+# Set file permissions to be a runable script
+echo -e "\n\n\n\nRunning Docker Startup: ... \n\n\n"
+chmod 755 ./docker/dockerStartup
+cd ./docker
+./dockerStartup
+
+echo -e "\n\n\n\nRunning Ingestion: ... \n\n\n"
+cd ../ingestion 
+chmod 755 ./ingestionStartup
+./ingestionStartup # Run the ingestion startup script
+
+
+cd ../

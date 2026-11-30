@@ -31,9 +31,43 @@ services:
         limits:
           cpus: '1.0'
           memory: 1024M
-
+  ollama:
+    image: ollama/ollama:0.40.18
+    ports:
+      - target: 11434
+        published: 11434
+        protocol: tcp
+        mode: ingress
+    volumes:
+    - type: bind
+      source: /data/ollama
+      target: /root/.ollama
+    networks:
+    - rag_internal
+    - inference_internal
+    environment:
+    - OLLAMA_HOST=0.0.0.0:11434
+    deploy:
+      mode: replicated
+      replicas: 2
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+        window: 120s
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2048M
 networks:
   rag_internal:
     driver: overlay
     attachable: true
     internal: true
+
+  inference_internal:
+    driver: overlay
+    internal: true
+
+  inbound:
+    driver: overlay
