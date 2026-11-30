@@ -9,15 +9,38 @@ from qdrant_client.http.models import Distance, VectorParams, PointStruct
 QDRANT_HOST = os.getenv("QDRANT_HOST", "http://qdrant:6333")
 OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://ollama:11434")
 COLLECTION_NAME = os.getenv("COLLECTION_NAME", "knowledge_base")
-EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "nomic-embed-text") # Will need to be updated to match final model
-VECTOR_DIM = int(os.getenv("VECTOR_DIM", "768")) # Will need to be updated to match final model
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "nomic-embed-text")
+VECTOR_DIM = int(os.getenv("VECTOR_DIM", 768))
 DOCS_DIR = os.getenv("DOCS_DIR", os.path.join(os.path.dirname(__file__), "documents"))
 
+
+def ensure_ollama_model(model_name: str):
+    """Checks if the model exists in Ollama; pulls it if missing."""
+    print(f"Checking if model '{model_name}' is available in Ollama...")
+    resp = requests.get(f"{OLLAMA_HOST}/api/tags", timeout=10)
+    resp.raise_for_status()
+    
+    installed_models = [m.get("name", "") for m in resp.json().get("models", [])]
+    # Match exact name or tag (e.g., 'nomic-embed-text' or 'nomic-embed-text:latest')
+    if any(m == model_name or m.startswith(f"{model_name}:") for m in installed_models):
+        print(f"Model '{model_name}' is already installed.")
+        return
+
+    print(f"Model '{model_name}' not found. Pulling from Ollama registry (this may take a moment)...")
+    pull_resp = requests.post(
+        f"{OLLAMA_HOST}/api/pull",
+        json={"model": model_name, "stream": False},
+        timeout=600  # Allow up to 10 minutes for model download
+    )
+    pull_resp.raise_for_status()
+    print(f"Successfully pulled '{model_name}'.")
+
+
 def wait_for_services(max_attempts: int = 30, delay: int = 2):
-    # Ensure both Qdrant and Ollama are reachable before starting ingestion
+    """Ensure Qdrant and Ollama are reachable, and verify the embedding model."""
     print("Verifying backend services readiness...")
     client = QdrantClient(url=QDRANT_HOST)
-    
+
     # Check Qdrant
     for attempt in range(max_attempts):
         try:
@@ -35,16 +58,18 @@ def wait_for_services(max_attempts: int = 30, delay: int = 2):
             res = requests.get(f"{OLLAMA_HOST}/", timeout=5)
             if res.status_code == 200:
                 print("Ollama connection established.")
+                ensure_ollama_model(EMBEDDING_MODEL)
                 return client
-        except Exception:
-            pass
-        if attempt == max_attempts - 1:
-            raise RuntimeError(f"Could not connect to Ollama at {OLLAMA_HOST} after {max_attempts} attempts.")
+        except Exception as e:
+            if attempt == max_attempts - 1:
+                raise RuntimeError(f"Ollama readiness/model check failed at {OLLAMA_HOST}: {e}")
         time.sleep(delay)
 
     return client
 
+
 def get_embedding(text: str, retries: int = 3) -> list:
+    """Generates an embedding using the modern Ollama /api/embed endpoint."""
     for attempt in range(retries):
         try:
             resp = requests.post(
@@ -53,7 +78,9 @@ def get_embedding(text: str, retries: int = 3) -> list:
                 timeout=45
             )
             resp.raise_for_status()
-            return resp.json()["embedding"]
+            data = resp.json()
+            # Modern /api/embed returns 'embeddings': [[...]]
+            return data["embeddings"][0]
         except Exception as e:
             if attempt == retries - 1:
                 raise RuntimeError(f"Failed to generate embedding: {e}")
@@ -72,7 +99,7 @@ def main():
         )
     else:
         print(f"Collection '{COLLECTION_NAME}' already initialized.")
-    
+
     # Process text documents
     doc_paths = sorted(glob.glob(os.path.join(DOCS_DIR, "*.txt")))
     if not doc_paths:
@@ -101,7 +128,6 @@ def main():
             # Deterministic UUID ensures reruns overwrite without creating duplicates
             point_id = str(uuid.uuid5(uuid.NAMESPACE_DNS, f"{filename}_{idx}"))
             vec = get_embedding(chunk)
-
             points.append(PointStruct(
                 id=point_id,
                 vector=vec,
